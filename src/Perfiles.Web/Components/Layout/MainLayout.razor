@@ -1,0 +1,46 @@
+@inherits LayoutComponentBase
+@inject TokenStore Tokens
+@inject NavigationManager Nav
+@inject PerfilesAuthStateProvider Auth
+
+<div class="app">
+    <header class="topbar">
+        <div class="brand-block">
+            <span class="brand-mark">SSASA</span>
+            <div>
+                <p class="brand-eyebrow">Perfiles, S. A.</p>
+                <p class="brand-title">Sistema de Control Administrativo</p>
+            </div>
+        </div>
+        <AuthorizeView>
+            <Authorized>
+                <nav class="topnav">
+                    <a href="/empleados">Empleados</a>
+                    <a href="/departamentos">Departamentos</a>
+                    <a href="/empleados/reporte">Reporte</a>
+                </nav>
+                <div class="userbox">
+                    <span class="user">@Tokens.NombreCompleto</span>
+                    <button class="btn btn-link" @onclick="Cerrar">Cerrar sesion</button>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </header>
+
+    <main class="content">
+        @Body
+    </main>
+
+    <footer class="footer">
+        <span>PERFILES, S. A. &middot; Sistema de Control Administrativo &middot; @DateTime.Now.Year</span>
+    </footer>
+</div>
+
+@code {
+    private void Cerrar()
+    {
+        Tokens.Limpiar();
+        Auth.Notificar();
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+}

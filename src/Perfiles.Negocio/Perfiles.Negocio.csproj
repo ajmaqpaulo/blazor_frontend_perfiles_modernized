@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Perfiles.Negocio</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Perfiles.Comun\Perfiles.Comun.csproj" />
+    <ProjectReference Include="..\Perfiles.Entidades\Perfiles.Entidades.csproj" />
+    <ProjectReference Include="..\Perfiles.Datos\Perfiles.Datos.csproj" />
+  </ItemGroup>
+</Project>

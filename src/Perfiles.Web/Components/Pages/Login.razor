@@ -1,0 +1,55 @@
+@page "/"
+@page "/login"
+@layout MainLayout
+@inject ApiClient Api
+@inject TokenStore Tokens
+@inject PerfilesAuthStateProvider Auth
+@inject NavigationManager Nav
+
+<div class="card login-card">
+    <h1 class="card-title">Iniciar sesion</h1>
+    <EditForm Model="@_model" OnValidSubmit="EnviarAsync" FormName="login">
+        <div class="field">
+            <label>Usuario</label>
+            <InputText class="input" @bind-Value="_model.NombreUsuario" />
+        </div>
+        <div class="field">
+            <label>Clave</label>
+            <InputText class="input" type="password" @bind-Value="_model.Password" />
+        </div>
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+        <button type="submit" class="btn btn-primary" disabled="@_cargando">
+            @(_cargando ? "Ingresando..." : "Entrar")
+        </button>
+    </EditForm>
+</div>
+
+@code {
+    private LoginRequest _model = new();
+    private bool _cargando;
+    private string? _error;
+
+    private async Task EnviarAsync()
+    {
+        _error = null;
+        _cargando = true;
+        try
+        {
+            var resp = await Api.LoginAsync(_model, CancellationToken.None);
+            Tokens.Set(resp.Token, resp.NombreUsuario, resp.NombreCompleto, resp.Rol);
+            Auth.Notificar();
+            Nav.NavigateTo("/empleados");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+}

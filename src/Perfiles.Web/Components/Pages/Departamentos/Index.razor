@@ -1,0 +1,108 @@
+@page "/departamentos"
+@inject ApiClient Api
+@inject TokenStore Tokens
+@inject NavigationManager Nav
+
+<div class="page-header">
+    <h1>Departamentos</h1>
+    <button class="btn btn-primary" @onclick='() => Nav.NavigateTo("/departamentos/nuevo")'>
+        Nuevo departamento
+    </button>
+</div>
+
+<div class="filters">
+    <select class="input" value="@_estado" @onchange="OnEstadoChanged">
+        <option value="0">Todos</option>
+        <option value="1">Activos</option>
+        <option value="2">Inactivos</option>
+    </select>
+</div>
+
+@if (_cargando)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <table class="grid">
+        <thead>
+            <tr>
+                <th>Id</th>
+                <th>Nombre</th>
+                <th>Descripcion</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var d in _departamentos)
+            {
+                <tr>
+                    <td>@d.IdDepartamento</td>
+                    <td>@d.Nombre</td>
+                    <td>@d.Descripcion</td>
+                    <td>@(d.Activo ? "Activo" : "Inactivo")</td>
+                    <td>
+                        <a class="btn btn-link" href="@($"/departamentos/{d.IdDepartamento}")">Editar</a>
+                        <button class="btn btn-link" @onclick="() => CambiarEstadoAsync(d)">
+                            @(d.Activo ? "Deshabilitar" : "Habilitar")
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (!string.IsNullOrEmpty(_mensaje))
+    {
+        <div class="alert alert-info">@_mensaje</div>
+    }
+}
+
+@code {
+    private List<Departamento> _departamentos = new();
+    private int _estado = 1;
+    private bool _cargando;
+    private string? _mensaje;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrEmpty(Tokens.Token))
+        {
+            Nav.NavigateTo("/login", forceLoad: false);
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        try
+        {
+            var lista = await Api.ListarDepartamentosAsync(CancellationToken.None, _estado);
+            _departamentos = lista.ToList();
+        }
+        finally { _cargando = false; }
+    }
+
+    private async Task CambiarEstadoAsync(Departamento d)
+    {
+        var ok = await Api.CambiarEstadoDepartamentoAsync(d.IdDepartamento, !d.Activo, CancellationToken.None);
+        if (ok)
+        {
+            _mensaje = d.Activo
+                ? "Departamento deshabilitado. Los empleados asociados tambien fueron deshabilitados."
+                : "Departamento habilitado.";
+            await CargarAsync();
+        }
+    }
+
+    private async Task OnEstadoChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var v))
+        {
+            _estado = v;
+            await CargarAsync();
+        }
+    }
+}

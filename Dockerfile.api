@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1.7
+# ───────────────────────── build ─────────────────────────
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Perfiles.sln ./
+COPY src/Perfiles.Comun/      src/Perfiles.Comun/
+COPY src/Perfiles.Entidades/  src/Perfiles.Entidades/
+COPY src/Perfiles.Datos/      src/Perfiles.Datos/
+COPY src/Perfiles.Negocio/    src/Perfiles.Negocio/
+COPY src/Perfiles.Api/        src/Perfiles.Api/
+
+RUN dotnet restore src/Perfiles.Api/Perfiles.Api.csproj
+RUN dotnet publish src/Perfiles.Api/Perfiles.Api.csproj \
+    -c Release -o /app/publish --no-restore /p:UseAppHost=false
+
+# ───────────────────────── runtime ───────────────────────
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+WORKDIR /app
+
+RUN groupadd -r app && useradd -r -g app -u 10001 app
+COPY --from=build --chown=app:app /app/publish ./
+
+USER app
+EXPOSE 8080
+ENV ASPNETCORE_URLS=http://+:8080
+ENV DOTNET_RUNNING_IN_CONTAINER=true
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://localhost:8080/health/live || exit 1
+
+ENTRYPOINT ["dotnet", "Perfiles.Api.dll"]

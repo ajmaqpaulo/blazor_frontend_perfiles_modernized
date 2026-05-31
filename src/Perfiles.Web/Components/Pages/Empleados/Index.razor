@@ -1,0 +1,105 @@
+@page "/empleados"
+@inject ApiClient Api
+@inject TokenStore Tokens
+@inject NavigationManager Nav
+
+<div class="page-header">
+    <h1>Empleados</h1>
+    <button class="btn btn-primary" @onclick='() => Nav.NavigateTo("/empleados/nuevo")'>
+        Nuevo empleado
+    </button>
+</div>
+
+<div class="filters">
+    <input class="input" placeholder="Nombre" @bind="_nombre" @bind:event="oninput" />
+    <select class="input" value="@_estado" @onchange="OnEstadoChanged">
+        <option value="0">Todos</option>
+        <option value="1">Activos</option>
+        <option value="2">Inactivos</option>
+    </select>
+    <button class="btn" @onclick="CargarAsync">Buscar</button>
+</div>
+
+@if (_cargando)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <table class="grid">
+        <thead>
+            <tr>
+                <th>Id</th>
+                <th>Nombres</th>
+                <th>DPI</th>
+                <th>Departamento</th>
+                <th>Sexo</th>
+                <th>Estado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in _empleados)
+            {
+                <tr>
+                    <td>@e.IdEmpleado</td>
+                    <td>@e.Nombres</td>
+                    <td>@e.Dpi</td>
+                    <td>@e.NombreDepartamento</td>
+                    <td>@e.Sexo</td>
+                    <td>@(e.Activo ? "Activo" : "Inactivo")</td>
+                    <td>
+                        <a class="btn btn-link" href="@($"/empleados/{e.IdEmpleado}")">Editar</a>
+                        <button class="btn btn-link" @onclick="() => CambiarEstadoAsync(e)">
+                            @(e.Activo ? "Desactivar" : "Activar")
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Empleado> _empleados = new();
+    private string? _nombre;
+    private int _estado = 1;
+    private bool _cargando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrEmpty(Tokens.Token))
+        {
+            Nav.NavigateTo("/login", forceLoad: false);
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        try
+        {
+            var lista = await Api.ListarEmpleadosAsync(_nombre, null, _estado, CancellationToken.None);
+            _empleados = lista.ToList();
+        }
+        finally { _cargando = false; }
+    }
+
+    private async Task CambiarEstadoAsync(Empleado e)
+    {
+        var ok = await Api.CambiarEstadoEmpleadoAsync(e.IdEmpleado, !e.Activo, CancellationToken.None);
+        if (ok) await CargarAsync();
+    }
+
+    private async Task OnEstadoChanged(ChangeEventArgs e)
+    {
+        // Manual binding: select value comes as string, parse to int and reload.
+        if (int.TryParse(e.Value?.ToString(), out var v))
+        {
+            _estado = v;
+            await CargarAsync();
+        }
+    }
+}

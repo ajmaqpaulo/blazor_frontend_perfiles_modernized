@@ -1,0 +1,77 @@
+@page "/departamentos/nuevo"
+@page "/departamentos/{Id:int}"
+@inject ApiClient Api
+@inject TokenStore Tokens
+@inject NavigationManager Nav
+
+<h1>@(Id is null ? "Nuevo departamento" : $"Editar departamento #{Id}")</h1>
+
+@if (_cargando)
+{
+    <p>Cargando...</p>
+}
+else if (_departamento is not null)
+{
+    <EditForm Model="@_departamento" OnValidSubmit="GuardarAsync" FormName="departamento">
+        <div class="card">
+            <p class="section-title">Datos del departamento</p>
+            <div class="grid-form">
+                <div class="field required">
+                    <label>Nombre</label>
+                    <InputText class="input" @bind-Value="_departamento.Nombre" maxlength="100" />
+                </div>
+                <div class="field span-2">
+                    <label>Descripcion</label>
+                    <InputTextArea class="input" @bind-Value="_departamento.Descripcion" rows="3" maxlength="500" />
+                </div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar</button>
+            <a class="btn" href="/departamentos">Cancelar</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private Departamento? _departamento;
+    private bool _cargando = true;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrEmpty(Tokens.Token))
+        {
+            Nav.NavigateTo("/login", forceLoad: false);
+            return;
+        }
+        _cargando = true;
+        try
+        {
+            _departamento = Id is null
+                ? new Departamento { Activo = true }
+                : await Api.ObtenerDepartamentoAsync(Id.Value, CancellationToken.None) ?? new Departamento();
+        }
+        finally { _cargando = false; }
+    }
+
+    private async Task GuardarAsync()
+    {
+        _error = null;
+        try
+        {
+            var ok = await Api.GuardarDepartamentoAsync(_departamento!, CancellationToken.None);
+            if (ok) Nav.NavigateTo("/departamentos");
+            else _error = "El API rechazo el guardado.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

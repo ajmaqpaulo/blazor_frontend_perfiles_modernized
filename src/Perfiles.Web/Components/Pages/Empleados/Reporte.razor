@@ -1,0 +1,148 @@
+@page "/empleados/reporte"
+@inject ApiClient Api
+@inject TokenStore Tokens
+@inject NavigationManager Nav
+
+<div class="page-header">
+    <h1>Reporte de empleados</h1>
+    @if (_empleados.Count > 0)
+    {
+        <span class="badge-count">@_empleados.Count registros</span>
+    }
+</div>
+
+<div class="card">
+    <p class="section-title">Filtros</p>
+    <div class="grid-form">
+        <div class="field">
+            <label>Departamento</label>
+            <select class="input" value="@(_idDepartamento?.ToString() ?? "")"
+                    @onchange="@(e => _idDepartamento = string.IsNullOrEmpty(e.Value?.ToString()) ? null : int.Parse(e.Value!.ToString()!))">
+                <option value="">-- Todos --</option>
+                @foreach (var d in _departamentos)
+                {
+                    <option value="@d.IdDepartamento">@d.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label>Estado</label>
+            <select class="input" value="@_estado"
+                    @onchange="@(e => _estado = int.Parse(e.Value!.ToString()!))">
+                <option value="0">Todos</option>
+                <option value="1">Activos</option>
+                <option value="2">Inactivos</option>
+            </select>
+        </div>
+        <div class="field">
+            <label>Fecha ingreso desde</label>
+            <input class="input" type="date"
+                   value="@(_desde?.ToString("yyyy-MM-dd"))"
+                   @onchange="@(e => _desde = string.IsNullOrEmpty(e.Value?.ToString()) ? null : DateTime.Parse(e.Value!.ToString()!))" />
+        </div>
+        <div class="field">
+            <label>Fecha ingreso hasta</label>
+            <input class="input" type="date"
+                   value="@(_hasta?.ToString("yyyy-MM-dd"))"
+                   @onchange="@(e => _hasta = string.IsNullOrEmpty(e.Value?.ToString()) ? null : DateTime.Parse(e.Value!.ToString()!))" />
+        </div>
+    </div>
+    <div class="form-actions">
+        <button class="btn btn-primary" @onclick="GenerarAsync" disabled="@_cargando">
+            @(_cargando ? "Generando..." : "Generar reporte")
+        </button>
+        <button class="btn" @onclick="Limpiar">Limpiar</button>
+    </div>
+</div>
+
+@if (_empleados.Count > 0)
+{
+    <table class="grid">
+        <thead>
+            <tr>
+                <th>Id</th>
+                <th>Nombres</th>
+                <th>DPI</th>
+                <th>Departamento</th>
+                <th>Sexo</th>
+                <th>Edad</th>
+                <th>Fecha ingreso</th>
+                <th>Tiempo laborando</th>
+                <th>Estado</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in _empleados)
+            {
+                <tr>
+                    <td>@e.IdEmpleado</td>
+                    <td>@e.Nombres</td>
+                    <td>@e.Dpi</td>
+                    <td>@e.NombreDepartamento</td>
+                    <td>@e.Sexo</td>
+                    <td>@CalcularEdad(e.FechaNacimiento) anios</td>
+                    <td>@e.FechaIngreso.ToString("yyyy-MM-dd")</td>
+                    <td>@($"{e.AniosLaborando}a {e.MesesLaborando}m {e.DiasLaborando}d")</td>
+                    <td>@(e.Activo ? "Activo" : "Inactivo")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+else if (_generado)
+{
+    <p class="empty-state">Sin resultados con los filtros aplicados.</p>
+}
+
+@code {
+    private List<Empleado> _empleados = new();
+    private List<Departamento> _departamentos = new();
+    private int? _idDepartamento;
+    private DateTime? _desde;
+    private DateTime? _hasta;
+    private int _estado = 0;
+    private bool _cargando;
+    private bool _generado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrEmpty(Tokens.Token))
+        {
+            Nav.NavigateTo("/login", forceLoad: false);
+            return;
+        }
+        _departamentos = (await Api.ListarDepartamentosAsync(CancellationToken.None, estado: 0)).ToList();
+    }
+
+    private async Task GenerarAsync()
+    {
+        _cargando = true;
+        try
+        {
+            var lista = await Api.ReporteEmpleadosAsync(_idDepartamento, _desde, _hasta, _estado, CancellationToken.None);
+            _empleados = lista.ToList();
+            _generado = true;
+        }
+        finally { _cargando = false; }
+    }
+
+    private void Limpiar()
+    {
+        _idDepartamento = null;
+        _desde = null;
+        _hasta = null;
+        _estado = 0;
+        _empleados.Clear();
+        _generado = false;
+    }
+
+    /// <summary>Recalcula edad al momento del render — el spec lo pide explicito.</summary>
+    private static int CalcularEdad(DateTime nacimiento)
+    {
+        var hoy = DateTime.Today;
+        if (nacimiento > hoy) return 0;
+        var edad = hoy.Year - nacimiento.Year;
+        if (nacimiento.Date > hoy.AddYears(-edad).Date) edad--;
+        return edad < 0 ? 0 : edad;
+    }
+}

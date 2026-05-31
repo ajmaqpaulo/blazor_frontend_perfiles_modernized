@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1.7
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Perfiles.sln ./
+COPY src/Perfiles.Comun/      src/Perfiles.Comun/
+COPY src/Perfiles.Entidades/  src/Perfiles.Entidades/
+COPY src/Perfiles.Web/        src/Perfiles.Web/
+
+RUN dotnet restore src/Perfiles.Web/Perfiles.Web.csproj
+RUN dotnet publish src/Perfiles.Web/Perfiles.Web.csproj \
+    -c Release -o /app/publish --no-restore /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+WORKDIR /app
+
+RUN groupadd -r app && useradd -r -g app -u 10002 app
+COPY --from=build --chown=app:app /app/publish ./
+
+USER app
+EXPOSE 8080
+ENV ASPNETCORE_URLS=http://+:8080
+ENV DOTNET_RUNNING_IN_CONTAINER=true
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://localhost:8080/ || exit 1
+
+ENTRYPOINT ["dotnet", "Perfiles.Web.dll"]

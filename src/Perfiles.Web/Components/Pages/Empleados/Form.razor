@@ -1,0 +1,178 @@
+@page "/empleados/nuevo"
+@page "/empleados/{Id:int}"
+@inject ApiClient Api
+@inject TokenStore Tokens
+@inject NavigationManager Nav
+
+<h1>@(Id is null ? "Nuevo empleado" : $"Editar empleado #{Id}")</h1>
+
+@if (_cargando)
+{
+    <p>Cargando...</p>
+}
+else if (_empleado is not null)
+{
+    <EditForm Model="@_empleado" OnValidSubmit="GuardarAsync" FormName="empleado">
+        <div class="card">
+            <p class="section-title">Datos personales</p>
+            <div class="grid-form">
+                <div class="field required">
+                    <label>DPI</label>
+                    <InputText class="input" @bind-Value="_empleado.Dpi" maxlength="13" />
+                    <span class="hint">13 dígitos</span>
+                </div>
+                <div class="field required">
+                    <label>Nombres</label>
+                    <InputText class="input" @bind-Value="_empleado.Nombres" maxlength="200" />
+                </div>
+                <div class="field required">
+                    <label>Sexo</label>
+                    <InputSelect class="input" @bind-Value="_empleado.Sexo">
+                        <option value="">-- Seleccionar --</option>
+                        <option value="M">Masculino</option>
+                        <option value="F">Femenino</option>
+                    </InputSelect>
+                </div>
+                <div class="field required">
+                    <label>Fecha de nacimiento</label>
+                    <InputDate class="input" @bind-Value="_empleado.FechaNacimiento" @bind-Value:after="Recalcular" />
+                </div>
+                <div class="field readonly-field">
+                    <label>Edad</label>
+                    <input class="input" value="@($"{_edad} años")" readonly />
+                    <span class="hint">Se calcula automáticamente</span>
+                </div>
+                <div class="field">
+                    <label>Dirección <span class="optional">(opcional)</span></label>
+                    <InputText class="input" @bind-Value="_empleado.Direccion" maxlength="300" />
+                </div>
+                <div class="field">
+                    <label>NIT <span class="optional">(opcional)</span></label>
+                    <InputText class="input" @bind-Value="_empleado.Nit" maxlength="20" />
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <p class="section-title">Datos laborales</p>
+            <div class="grid-form">
+                <div class="field required">
+                    <label>Departamento</label>
+                    <InputSelect class="input" @bind-Value="_empleado.IdDepartamento">
+                        <option value="0">-- Seleccionar --</option>
+                        @foreach (var d in _departamentos)
+                        {
+                            <option value="@d.IdDepartamento">@d.Nombre</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="field required">
+                    <label>Fecha de ingreso</label>
+                    <InputDate class="input" @bind-Value="_empleado.FechaIngreso" @bind-Value:after="Recalcular" />
+                </div>
+                <div class="field readonly-field">
+                    <label>Tiempo laborando</label>
+                    <input class="input" value="@_tiempoLaborando" readonly />
+                    <span class="hint">Se calcula automáticamente</span>
+                </div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar</button>
+            <a class="btn" href="/empleados">Cancelar</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private Empleado? _empleado;
+    private List<Departamento> _departamentos = new();
+    private bool _cargando = true;
+    private string? _error;
+
+    // Campos derivados que se muestran al usuario pero NO se envian al backend.
+    // El backend recalcula a partir de fechas, asi evitamos enviar datos
+    // potencialmente desactualizados por el cliente.
+    private int _edad;
+    private string _tiempoLaborando = "0 anios, 0 meses, 0 dias";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrEmpty(Tokens.Token))
+        {
+            Nav.NavigateTo("/login", forceLoad: false);
+            return;
+        }
+        _cargando = true;
+        try
+        {
+            _departamentos = (await Api.ListarDepartamentosAsync(CancellationToken.None)).ToList();
+            _empleado = Id is null
+                ? new Empleado
+                {
+                    FechaNacimiento = new DateTime(2000, 1, 1),
+                    FechaIngreso = DateTime.Today,
+                }
+                : await Api.ObtenerEmpleadoAsync(Id.Value, CancellationToken.None) ?? new Empleado();
+
+            Recalcular();
+        }
+        finally { _cargando = false; }
+    }
+
+    private void Recalcular()
+    {
+        if (_empleado is null) return;
+        _edad = CalcularEdad(_empleado.FechaNacimiento, DateTime.Today);
+        _tiempoLaborando = CalcularTiempoLaborando(_empleado.FechaIngreso, DateTime.Today);
+    }
+
+    private static int CalcularEdad(DateTime nacimiento, DateTime hoy)
+    {
+        if (nacimiento > hoy) return 0;
+        var edad = hoy.Year - nacimiento.Year;
+        if (nacimiento.Date > hoy.AddYears(-edad).Date) edad--;
+        return edad < 0 ? 0 : edad;
+    }
+
+    private static string CalcularTiempoLaborando(DateTime ingreso, DateTime hoy)
+    {
+        if (ingreso > hoy) return "0 anios, 0 meses, 0 dias";
+
+        var anios = hoy.Year - ingreso.Year;
+        var meses = hoy.Month - ingreso.Month;
+        var dias = hoy.Day - ingreso.Day;
+
+        if (dias < 0)
+        {
+            meses--;
+            dias += DateTime.DaysInMonth(hoy.AddMonths(-1).Year, hoy.AddMonths(-1).Month);
+        }
+        if (meses < 0)
+        {
+            anios--;
+            meses += 12;
+        }
+        return $"{anios} anios, {meses} meses, {dias} dias";
+    }
+
+    private async Task GuardarAsync()
+    {
+        _error = null;
+        try
+        {
+            var ok = await Api.GuardarEmpleadoAsync(_empleado!, CancellationToken.None);
+            if (ok) Nav.NavigateTo("/empleados");
+            else _error = "El API rechazo el guardado.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}
